@@ -22,8 +22,42 @@
     "html,body{overscroll-behavior:none;-webkit-user-select:none;user-select:none}" +
     "input,textarea{-webkit-user-select:text;user-select:text}" +
     "button,a,[onclick],.btn{touch-action:manipulation}" +
-    "*{-webkit-overflow-scrolling:touch}";
+    "*{-webkit-overflow-scrolling:touch;-webkit-touch-callout:none}";
   (document.head || document.documentElement).appendChild(safeCss);
+
+  // Orqaga tugmasi (iPhone'da Telegram tugmasi yo'q): ekranning yuqori chap burchagida va chapdan surish bilan
+  var backHandler = null;
+  var backBtn = null;
+  function showBack() {
+    if (!backBtn) {
+      backBtn = document.createElement("button");
+      backBtn.id = "ilova-back";
+      backBtn.textContent = "\u2039 Orqaga";
+      backBtn.setAttribute("style", "position:fixed;left:10px;top:calc(env(safe-area-inset-top,0px) + 8px);z-index:60;border:0;border-radius:999px;padding:7px 13px;background:rgba(60,60,67,.82);color:#fff;font:600 15px -apple-system,sans-serif;display:none");
+      backBtn.addEventListener("click", function () { if (backHandler) backHandler(); });
+      (document.body || document.documentElement).appendChild(backBtn);
+    }
+    backBtn.style.display = "block";
+  }
+  function hideBack() { if (backBtn) backBtn.style.display = "none"; }
+  var edgeX = null;
+  document.addEventListener("touchstart", function (e) {
+    edgeX = (backHandler && e.touches.length === 1 && e.touches[0].clientX < 24) ? e.touches[0].clientX : null;
+  }, { passive: true });
+  document.addEventListener("touchend", function (e) {
+    if (edgeX === null || !e.changedTouches.length) return;
+    var dx = e.changedTouches[0].clientX - edgeX;
+    edgeX = null;
+    if (dx > 70 && backHandler) backHandler();
+  }, { passive: true });
+
+  // Sudrash rejimi (DRAG) barmoq uzilganda qolib ketmasligi uchun: scroll bloklanib qolmasin
+  function resetDrag() {
+    try { if (typeof DRAG !== "undefined") { DRAG.on = false; } } catch (e) {}
+    try { document.body && document.body.classList.remove("dragging"); } catch (e) {}
+  }
+  window.addEventListener("touchend", function () { setTimeout(resetDrag, 400); });
+  window.addEventListener("touchcancel", function () { setTimeout(resetDrag, 100); });
 
   // 1) Telegram obyektini simulyatsiya qilish (tg.* chaqiruvlari xato bermasligi uchun)
   window.Telegram = window.Telegram || {};
@@ -36,7 +70,7 @@
     enableClosingConfirmation: function () {}, disableClosingConfirmation: function () {},
     onEvent: function () {},
     HapticFeedback: { impactOccurred: function () {}, notificationOccurred: function () {}, selectionChanged: function () {} },
-    BackButton: { show: function () {}, hide: function () {}, onClick: function () {}, offClick: function () {} },
+    BackButton: { show: showBack, hide: hideBack, onClick: function (fn) { backHandler = fn; }, offClick: function () { backHandler = null; } },
     openLink: openExternal,
     openTelegramLink: openExternal
   };
