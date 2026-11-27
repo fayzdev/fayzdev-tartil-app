@@ -15,6 +15,12 @@
     if (b) { b.open({ url: u }); } else { window.open(u, "_blank", "noopener"); }
   }
 
+  // 0) iPhone'da holat paneli va kesik (notch) ostida qolmasligi uchun yuqori xavfsiz hudud
+  var safeCss = document.createElement("style");
+  safeCss.textContent = ".top{padding-top:calc(env(safe-area-inset-top,0px) + 12px)!important}" +
+    "#gbar{top:env(safe-area-inset-top,0px)!important}";
+  (document.head || document.documentElement).appendChild(safeCss);
+
   // 1) Telegram obyektini simulyatsiya qilish (tg.* chaqiruvlari xato bermasligi uchun)
   window.Telegram = window.Telegram || {};
   window.Telegram.WebApp = {
