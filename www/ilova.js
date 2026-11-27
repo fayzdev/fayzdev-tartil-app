@@ -18,7 +18,11 @@
   // 0) iPhone'da holat paneli va kesik (notch) ostida qolmasligi uchun yuqori xavfsiz hudud
   var safeCss = document.createElement("style");
   safeCss.textContent = ".top{padding-top:calc(env(safe-area-inset-top,0px) + 12px)!important}" +
-    "#gbar{top:env(safe-area-inset-top,0px)!important}";
+    "#gbar{top:env(safe-area-inset-top,0px)!important}" +
+    "html,body{overscroll-behavior:none;-webkit-user-select:none;user-select:none}" +
+    "input,textarea{-webkit-user-select:text;user-select:text}" +
+    "button,a,[onclick],.btn{touch-action:manipulation}" +
+    "*{-webkit-overflow-scrolling:touch}";
   (document.head || document.documentElement).appendChild(safeCss);
 
   // 1) Telegram obyektini simulyatsiya qilish (tg.* chaqiruvlari xato bermasligi uchun)
