@@ -18,7 +18,7 @@
   // 1) Telegram obyektini simulyatsiya qilish (tg.* chaqiruvlari xato bermasligi uchun)
   window.Telegram = window.Telegram || {};
   window.Telegram.WebApp = {
-    initData: "",
+    initData: "ilova-app",   // bo'sh bo'lmasligi kerak: panel «faqat Telegram» xabarini ko'rsatmasligi uchun
     colorScheme: window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light",
     ready: function () {}, expand: function () {}, close: function () {},
     isVersionAtLeast: function () { return false; },
@@ -99,6 +99,7 @@
     return ready.then(function () {
       var headers = new Headers(init.headers || {});
       headers.set("Authorization", "Bearer " + token);
+      headers.delete("X-Init-Data");   // ilovada Telegram imzosi yo'q: server kodni (Bearer) tekshiradi
       return origFetch(API + url, Object.assign({}, init, { headers: headers, mode: "cors" }));
     }).then(function (r) {
       if (r.status === 401) {
