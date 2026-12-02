@@ -436,9 +436,9 @@ function monthLabel(y, m){ return `${MONTHS_CAP[m - 1]} ${y}`; }
 
 /* ---------- tarmoq */
 class ApiError extends Error {}
-async function api(name, body){
+async function api(name, body, ms){
   const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), 25000);
+  const timer = setTimeout(() => ctl.abort(), ms || 25000);
   let r;
   try {
     r = await fetch("/api/" + name, {method: "POST", headers: {"Content-Type": "application/json", "X-Init-Data": INIT}, body: JSON.stringify(body || {}), signal: ctl.signal});
@@ -2046,6 +2046,119 @@ function maybeWhatsNew(){
 }
 
 /* ================================================================ ☰ Ko'proq */
+VIEWS.jarvis = async () => {
+  const root = el("div", {class: "jarvis"});
+  const info = await api("jarvis_info");
+  root.append(header("Jarvis", info.ready ? "Shaxsiy yordamchi" : "Ulanmagan", el("div", {style: "display:flex;gap:8px"},
+    el("button", {class: "iconbtn", title: "Eslatma va xotira", onclick: () => jvInfoSheet()}, "⏰"),
+    el("button", {class: "iconbtn", title: "Yangi suhbat", onclick: () => { S.jv = []; lsSet("jv", []); refresh(); }}, "🗑"))));
+  if (!info.ready) {
+    root.append(el("div", {class: "wrap"}, el("div", {class: "card pad", style: "margin-top:10px"}, el("b", null, "🧠 Jarvis hali ulanmagan"),
+      el("div", {class: "small", style: "margin-top:8px;line-height:1.5"}, "Sozlamalar → «🧠 Jarvis kaliti» ga Claude API kalitini kiriting (sk-ant- bilan boshlanadi). Kalitni console.anthropic.com saytidan olasiz."),
+      el("button", {class: "btn primary", style: "margin-top:10px", onclick: () => push("settings", {})}, "⚙️ Sozlamalarga o'tish"))));
+    return root;
+  }
+  let hist = S.jv;
+  if (!hist) { hist = Array.isArray(lsGet("jv")) ? lsGet("jv") : []; S.jv = hist; }
+  const log = el("div", {class: "wrap", style: "padding-bottom:170px"});
+  const openAct = (u) => { if (/^https:/.test(u)) openUrl(u); else window.location.href = u; };
+  const bubble = (m) => {
+    const me = m.role === "user";
+    const box = el("div", {style: `max-width:86%;padding:10px 14px;border-radius:18px;line-height:1.4;white-space:pre-wrap;${me ? "background:var(--accent);color:#fff" : "background:var(--card)"}`}, m.content);
+    (m.client || []).forEach(a => box.append(el("button", {class: "btn", style: "margin-top:8px", onclick: () => openAct(a.url)}, a.label)));
+    (m.confirm || []).forEach(c => {
+      const st = el("div", {class: "small", style: "margin-top:6px"});
+      const go = (yes) => async (e) => { try { const r = await api("jarvis_confirm", {id: c.id, yes}, 40000); c.done = (yes ? "✅ " : "") + r.msg; toast(c.done); }
+        catch (er) { c.done = "⚠️ " + er.message; } saveJv(); draw(); };
+      if (c.done) box.append(el("div", {class: "small", style: "margin-top:8px;opacity:.85"}, c.summary + " — " + c.done));
+      else box.append(el("div", {class: "card pad", style: "margin-top:8px;color:var(--text)"}, el("b", null, c.summary),
+        el("div", {class: "btns", style: "margin-top:8px"}, el("button", {class: "btn primary", onclick: e => act(e.currentTarget, go(true))}, "✅ Tasdiqlash"),
+          el("button", {class: "btn", onclick: e => act(e.currentTarget, go(false))}, "❌ Yo'q")), st));
+    });
+    return el("div", {style: `display:flex;justify-content:${me ? "flex-end" : "flex-start"};margin:8px 0`}, box);
+  };
+  const saveJv = () => { S.jv = hist.slice(-30); hist = S.jv; lsSet("jv", S.jv); };
+  const draw = () => {
+    log.replaceChildren();
+    if (!hist.length) log.append(el("div", {class: "card pad", style: "margin-top:10px"}, el("b", null, "Assalomu alaykum! Men Jarvis."),
+      el("div", {class: "small muted", style: "margin-top:6px"}, "🎤 ni bosib gapiring yoki yozing. Masalan:"),
+      ["Bugun qanday darslarim bor?", "Kim qarzdor?", "Shu oy qancha sarfladim?", "50 ming taksiga ketdi", "Ertaga soat 9 da bankka borishni eslat", "Toshkentda ertaga havo qanday?"].map(q =>
+        el("button", {class: "btn ghost", style: "margin-top:6px;text-align:left", onclick: () => send(q)}, q))));
+    hist.forEach(m => log.append(bubble(m)));
+    if (hist.length) setTimeout(() => window.scrollTo(0, document.body.scrollHeight), 30);
+  };
+  let busy = false;
+  const inp = el("textarea", {rows: 1, placeholder: "Yozing…", style: "flex:1;resize:none;border-radius:18px;padding:10px 14px;border:1px solid var(--sep);background:var(--bg);color:var(--text);font:inherit;max-height:120px"});
+  const speak = (t) => { try { if (lsGet("jv_speak") !== true || !window.speechSynthesis) return; const v = speechSynthesis.getVoices().find(x => /^uz/i.test(x.lang)); if (!v) return;
+    const u = new SpeechSynthesisUtterance(t); u.voice = v; u.lang = v.lang; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch (e) {} };
+  async function send(text) {
+    text = (text || inp.value).trim(); if (!text || busy) return;
+    busy = true; inp.value = ""; hist.push({role: "user", content: text}); draw();
+    const wait = el("div", {class: "small muted", style: "margin:6px 4px"}, "🧠 o'ylayapman…"); log.append(wait);
+    try {
+      const r = await api("jarvis", {messages: hist.slice(-12).map(m => ({role: m.role, content: m.content}))}, 120000);
+      hist.push({role: "assistant", content: r.reply, confirm: r.confirm || [], client: r.client || []}); speak(r.reply);
+      if (r.wrote && r.wrote.length) haptic();
+    } catch (e) { hist.push({role: "assistant", content: "⚠️ " + e.message}); }
+    busy = false; saveJv(); draw();
+  }
+  // 🎤 ovoz: yozib olish -> serverda Groq Whisper -> matn -> Jarvis
+  let rec = null, stream = null, chunks = [], t0 = 0, tick = 0;
+  const mic = el("button", {class: "iconbtn", style: "width:48px;height:48px;border-radius:24px;font-size:22px;flex:none", title: "Gapirish"}, "🎤");
+  const stopRec = () => { if (rec) try { rec.stop(); } catch (e) {} };
+  mic.onclick = async () => {
+    if (rec) { stopRec(); return; }
+    if (busy) return;
+    if (!info.voice) { toast("Ovoz uchun Sozlamalar → «🎙 Ovozli buyruqlar kaliti» ga bepul Groq kalitini kiriting.", true); return; }
+    const mime = pickRecMime();
+    if (mime === null || !navigator.mediaDevices) { toast("Bu qurilmada ovoz yozib bo'lmaydi. Klaviaturadagi 🎤 bilan gapiring.", true); inp.focus(); return; }
+    try { stream = await navigator.mediaDevices.getUserMedia({audio: true}); }
+    catch (e) { toast("Mikrofonga ruxsat berilmadi. iPhone Sozlamalar → Tartil → Mikrofon ni yoqing.", true); return; }
+    chunks = [];
+    try { rec = mime ? new MediaRecorder(stream, {mimeType: mime}) : new MediaRecorder(stream); } catch (e) { rec = new MediaRecorder(stream); }
+    rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+    rec.onstop = async () => {
+      stream.getTracks().forEach(t => t.stop()); clearInterval(tick);
+      const type = (rec.mimeType || mime || "audio/mp4").split(";")[0];
+      rec = null; mic.textContent = "🎤"; mic.style.background = ""; inp.placeholder = "Yozing…";
+      if (Date.now() - t0 < 600 || !chunks.length) { toast("Juda qisqa — gapirib bo'lgach yana bosing."); return; }
+      const ext = type.includes("ogg") ? "ogg" : type.includes("webm") ? "webm" : "m4a";
+      const blob = new Blob(chunks, {type});
+      inp.placeholder = "🎧 tinglayapman…";
+      try {
+        const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 60000);
+        const r = await fetch("/api/jarvis_voice?ext=" + ext, {method: "POST", headers: {"Content-Type": type, "X-Init-Data": INIT}, body: blob, signal: ctl.signal});
+        clearTimeout(tm);
+        const j = await r.json();
+        inp.placeholder = "Yozing…";
+        if (!j.ok) { toast(j.error || "Ovoz xatosi", true); return; }
+        send(j.data.text);
+      } catch (e) { inp.placeholder = "Yozing…"; toast("Ovozni yuborib bo'lmadi. Internetni tekshiring.", true); }
+    };
+    rec.start(250); t0 = Date.now(); haptic();
+    mic.textContent = "⏹"; mic.style.background = "var(--red)"; inp.placeholder = "🔴 Gapiring… tugatgach ⏹ ni bosing";
+    tick = setInterval(() => { if (Date.now() - t0 > 120000) stopRec(); }, 500);
+  };
+  const spk = el("button", {class: "iconbtn", style: "width:40px;height:48px;font-size:18px;flex:none", title: "Ovozli javob",
+    onclick: () => { const on = lsGet("jv_speak") !== true; lsSet("jv_speak", on); spk.textContent = on ? "🔊" : "🔇"; toast(on ? "Javobni ovozda o'qish yoqildi (telefonda o'zbekcha ovoz bo'lsa)" : "Ovozli javob o'chirildi"); }},
+    lsGet("jv_speak") === true ? "🔊" : "🔇");
+  inp.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } });
+  const bar = el("div", {style: "position:fixed;left:0;right:0;bottom:calc(var(--tabbar) + var(--safe-b));display:flex;gap:6px;align-items:flex-end;padding:8px 10px;background:var(--card);border-top:1px solid var(--sep);z-index:5"},
+    spk, inp, el("button", {class: "iconbtn", style: "width:44px;height:48px;font-size:18px;flex:none", onclick: () => send()}, "➤"), mic);
+  root.append(log, bar); draw();
+  return root;
+};
+async function jvInfoSheet(){
+  const x = await api("jarvis_info");
+  openSheet(b => {
+    b.append(el("h2", null, "⏰ Eslatmalar va xotira"), el("div", {class: "sub"}, "Eslatmani Jarvisga ayting: «ertaga soat 9 da ... eslat». Vaqti kelganda botdan xabar keladi."));
+    b.append(el("div", {class: "section-title"}, "Eslatmalar"), el("div", {class: "card pad"}, x.reminders.length ? x.reminders.map(r => el("div", {class: "small", style: "display:flex;gap:8px;margin:5px 0"},
+      el("b", null, fullWhen(r.at)), el("span", {style: "flex:1"}, r.text))) : el("div", {class: "small muted"}, "Eslatma yo'q.")));
+    b.append(el("div", {class: "section-title"}, "Jarvis siz haqingizda eslab qolgani"), el("div", {class: "card pad"}, x.memory.length ? x.memory.map(m => el("div", {class: "small", style: "margin:5px 0"}, "• " + m.text))
+      : el("div", {class: "small muted"}, "Hali hech narsa. «Eslab qol: ...» deb ayting.")),
+      el("div", {class: "small muted", style: "margin-top:8px"}, "O'chirish uchun Jarvisga ayting: «... ni unut», «eslatmani o'chir»."));
+  });
+}
 VIEWS.more = async () => {
   const root = el("div");
   root.append(header("Ko'proq", "Ustoz paneli · versiya " + S.boot.version));
@@ -2058,6 +2171,7 @@ VIEWS.more = async () => {
   const b = S.boot.badges || {};
   const tile = (ic, t, s, fn) => el("button", {onclick: fn}, el("span", {class: "ic"}, ic), el("b", null, t), el("span", null, s));
   w.append(el("div", {class: "menu-grid", style: "margin-top:6px"},
+    tile("🧠", "Jarvis", "Aqlli yordamchi: so'rang yoki gapiring", () => push("jarvis", {})),
     tile("🔎", "Qidiruv", "O'quvchi, telefon, to'lov", () => push("search", {})),
     tile("💸", "Qarzdorlar", b.debtors ? `${b.debtors} ta to'lashi kerak` : "Eslatma yuborish", () => push("debtors", {})),
     tile("🟢", "Bo'sh vaqtlarim", "Darslar orasidagi bo'shliqlar", () => push("free", {})),
@@ -2270,6 +2384,8 @@ VIEWS.finance = async (p) => {
     isNow && f.expected && f.expected.total.length ? el("div", {class: "kpi tap", style: "cursor:pointer", onclick: () => push("report", {})}, el("div", {class: "l"}, "⏳ Kutilayotgan tushum"),
       el("div", {class: "v", style: "color:var(--amber)"}, f.expected.total.map(x => money(x.sum, x.currency)).join(" + ")),
       el("div", {class: "d"}, `${f.expected.due.length + f.expected.pending.length} ta o'quvchidan`)) : null));
+  S.finCards = (f.plus && f.plus.cards) || [];
+  if (f.plus) finPlusCards(w, f, isNow);
   if (f.categories.length) {
     const parts = f.categories.map((c, i) => ({v: c.sum, c: COLORS[i % COLORS.length], ...c}));
     w.append(el("div", {class: "section-title"}, "Chiqimlar toifalar bo'yicha"));
@@ -2327,6 +2443,15 @@ VIEWS.finlist = async (p) => {
   const root = el("div");
   const title = p.uncat ? "Toifasiz yozuvlar" : p.category ? p.category : "Operatsiyalar";
   root.append(header(title, `${r.total} ta`, el("button", {class: "iconbtn", onclick: () => finAddSheet()}, "＋")));
+  if (!p.uncat) {
+    const step = (dm) => { let y = Number(p.month.slice(0, 4)), m = Number(p.month.slice(5, 7)) + dm; if (m < 1) { m = 12; y--; } if (m > 12) { m = 1; y++; } p.month = `${y}-${String(m).padStart(2, "0")}`; refresh(); };
+    const cur = S.boot.today.slice(0, 7);
+    root.append(el("div", {class: "monthnav"},
+      p.month ? el("button", {class: "iconbtn", onclick: () => step(-1)}, "‹") : el("span"),
+      el("button", {class: "lbl", style: "background:none;border:0;color:inherit;font:inherit", onclick: () => { p.month = p.month ? "" : cur; refresh(); }},
+        p.month ? monthLabel(Number(p.month.slice(0, 4)), Number(p.month.slice(5, 7))) + " · hamma oylar" : "Hamma oylar · oyni tanlash"),
+      p.month ? el("button", {class: "iconbtn", onclick: () => step(1), disabled: p.month >= cur, style: p.month >= cur ? "opacity:.3" : ""}, "›") : el("span")));
+  }
   const w = el("div", {class: "wrap"});
   let all = r.items.slice(), days = Object.assign({}, r.days);
   S.fl[key] = all.length;
@@ -2432,6 +2557,14 @@ async function finTxSheet(id){
   openSheet(b => {
     b.append(el("h2", null, (t.kind === "in" ? "➕ " : "➖ ") + money(t.amount, "")), el("div", {class: "sub"}, `${t.merchant || t.note || "Qo'lda yozuv"} · ${fullWhen(t.at)}`));
     let kind = t.kind;
+    if (t.manual) {
+      const cards = S.finCards || [];
+      const at = el("input", {type: "datetime-local", value: t.at.replace(" ", "T"), max: S.boot.today + "T23:59"});
+      let acct = t.card || "cash";
+      b.append(el("div", {class: "card pad", style: "margin:8px 0"}, field("Hisob", seg([["cash", "💵 Naqd"], ...cards.map(c => [c.card, "💳 " + c.label])], acct, v => { acct = v; })), field("Vaqt", at),
+        el("button", {class: "btn", onclick: e => act(e.currentTarget, async () => { const r = await api("fin_tx_edit", {id: t.id, acct, at: at.value}); toast(r.msg); closeSheet(); refresh(); })}, "💾 Hisob va vaqtni saqlash"),
+        el("div", {class: "small muted", style: "margin-top:4px"}, "Vaqtni SMS dan oldinga olsangiz, balans farqi o'z-o'zidan yo'qoladi.")));
+    }
     if (t.kind === "out" && t.amount > 0 && t.category !== S.boot.fin.cash && t.backed < t.amount - 0.5) {
       b.append(el("button", {class: "btn", style: "margin:8px 0", onclick: () => {
         const left = Math.round(t.amount - (t.backed || 0)), half = Math.round(left / 2 / 1000) * 1000 || left;
@@ -2501,6 +2634,97 @@ function catHelp(kind){
   const btn = el("button", {type: "button", class: "btn ghost", style: "margin-top:8px", onclick: () => { const o = box.style.display === "none"; box.style.display = o ? "" : "none"; btn.textContent = o ? "Yashirish" : "❔ Qaysi toifaga nima kiradi?"; }}, "❔ Qaysi toifaga nima kiradi?");
   return el("div", null, btn, box);
 }
+function finPlusCards(w, f, isNow){
+  const x = f.plus;
+  const cardsWith = x.cards.filter(c => c.est !== null);
+  if (cardsWith.length) {
+    w.append(el("div", {class: "section-title"}, "💳 Kartalarim", el("button", {class: "act", onclick: () => cardsSheet(x)}, "Sozlash")));
+    w.append(el("div", {class: "card pad"}, cardsWith.map(c => el("div", {class: "small", style: "display:flex;gap:8px;margin:4px 0"},
+      el("b", {style: "flex:1"}, c.label), el("span", null, nf(c.est) + " so'm"), el("span", {class: "muted"}, fullWhen(c.at)))),
+      cardsWith.length > 1 ? el("div", {class: "small", style: "margin-top:6px"}, el("b", null, "Jami: " + nf(x.cards_total) + " so'm")) : null));
+  }
+  if (x.net !== null) w.append(el("div", {class: "kpis", style: "margin-top:8px"}, el("div", {class: "kpi wide"}, el("div", {class: "l"}, "💎 Umumiy mablag'"), el("div", {class: "v"}, nf(x.net)),
+    el("div", {class: "d"}, "kartalar + naqd" + (x.lent ? ` + qarzdorlar ${nf(x.lent)}` : "") + (x.borrowed ? ` − qarzlarim ${nf(x.borrowed)}` : "")))));
+  if (x.opening && (x.opening.card !== null || x.opening.cash !== null)) {
+    w.append(el("div", {class: "small muted", style: "margin:6px 4px"}, `🌅 Oy boshida: karta ${x.opening.card === null ? "—" : nf(x.opening.card)} · naqd ${x.opening.cash === null ? "—" : nf(x.opening.cash)} so'm`
+      + (x.opening.closed ? " · 🔒 oy yopilgan" : "")));
+  }
+  if (x.can_close) w.append(el("button", {class: "btn", style: "margin-top:6px", onclick: e => act(e.currentTarget, async () => {
+    if (!await confirmBox("Oy yopilsinmi? Boshlang'ich va yakuniy qoldiq saqlanadi.")) return;
+    const r = await api("fin_month_close", {year: f.year, month: f.month}); toast(r.msg); refresh(); })}, "📅 Shu oyni yopish"));
+  if (x.gaps.length) w.append(el("div", {class: "alert c-amber tap", style: "cursor:pointer;margin-top:8px", onclick: () => gapSheet(x.gaps, 0)},
+    el("span", {style: "font-size:22px"}, "⚖️"), el("div", {class: "main"}, el("b", null, `Balans mos kelmayapti (${x.gaps.length})`), el("span", {class: "small"}, "SMS kelmagan kirim/chiqim bo'lishi mumkin — bosing")), el("span", {class: "chev"}, "›")));
+  w.append(el("div", {class: "section-title"}, "🤝 Qarz daftari", el("button", {class: "act", onclick: () => debtSheet()}, "＋ Qarz")));
+  if (x.debts.length) w.append(el("div", {class: "card pad"}, x.debts.map(d => el("div", {class: "tap", style: "display:flex;gap:8px;margin:6px 0;cursor:pointer", onclick: () => debtSheet(d)},
+    el("span", null, d.dir === "lent" ? "🟢" : "🔴"), el("b", {style: "flex:1"}, d.who + (d.due ? ` · ${d.due.slice(8, 10)}.${d.due.slice(5, 7)}` : "")),
+    el("span", null, nf(d.left) + " so'm"))), el("div", {class: "small muted"}, `Menga qaytadi: ${nf(x.lent)} · Men qaytaraman: ${nf(x.borrowed)}`)));
+  else w.append(el("div", {class: "small muted", style: "margin:0 4px"}, "Hozircha ochiq qarz yo'q."));
+  if (x.recurring.length) {
+    const tot = x.recurring.reduce((a, r) => a + r.amount, 0);
+    w.append(el("div", {class: "section-title"}, "🔁 Takroriy to'lovlar"), el("div", {class: "card pad"}, x.recurring.slice(0, 8).map(r => el("div", {class: "small", style: "display:flex;gap:8px;margin:5px 0"},
+      el("b", {style: "flex:1"}, r.name), el("span", null, nf(r.amount)), el("span", {class: "muted"}, `${r.next.slice(8, 10)}.${r.next.slice(5, 7)}`),
+      el("button", {class: "act", onclick: e => act(e.currentTarget, async () => { await api("fin_rec_ignore", {key: r.key}); refresh(); })}, "🙈"))),
+      el("div", {class: "small muted"}, `Oyiga jami ≈ ${nf(tot)} so'm`)));
+  }
+}
+function newCatInline(btn, getKind, onDone){
+  const inp = el("input", {type: "text", maxlength: 32, placeholder: "🍼 Bola xarajati"});
+  const row = el("div", {class: "two", style: "margin-top:6px"}, inp, el("button", {type: "button", class: "btn primary", onclick: e => act(e.currentTarget, async () => {
+    const v = inp.value.trim(); if (!v) return;
+    const r = await api("fin_cat_add", {kind: getKind(), name: v});
+    const parts = v.split(/\s+/); const hasIcon = parts.length > 1 && !/[\p{L}\p{N}]/u.test(parts[0]);
+    S.boot.fin.icons[r.name] = hasIcon ? parts[0] : "🏷";
+    toast(r.msg); row.replaceWith(btn); onDone(r.name);
+  })}, "Qo'shish"));
+  btn.replaceWith(row); inp.focus();
+}
+function cardsSheet(x){
+  openSheet(b => {
+    b.append(el("h2", null, "💳 Kartalarim"), el("div", {class: "sub"}, "Har karta alohida hisoblanadi. Nom bering yoki bankdagi haqiqiy qoldiqni kiriting."));
+    x.cards.forEach(c => {
+      const nm = el("input", {type: "text", maxlength: 20, value: c.name || "", placeholder: "Nom: Humo, Uzcard…"});
+      const fix = el("input", {type: "text", inputmode: "numeric", class: "nf0", placeholder: c.est === null ? "Haqiqiy qoldiq" : nf0(c.est)});
+      b.append(el("div", {class: "card pad", style: "margin:8px 0"}, el("b", null, "*" + c.card), field("Nomi", nm),
+        el("button", {class: "btn", onclick: e => act(e.currentTarget, async () => { await api("fin_card_name", {card: c.card, name: nm.value}); toast("Saqlandi"); closeSheet(); refresh(); })}, "Nomni saqlash"),
+        field("Haqiqiy qoldiq (so'm)", fix),
+        el("button", {class: "btn", onclick: e => act(e.currentTarget, async () => { const r = await api("fin_card_fix", {card: c.card, amount: fix.value}); toast(r.msg); closeSheet(); refresh(); })}, "⚖️ Qoldiqni to'g'rilash")));
+    });
+  }, {form: true});
+}
+function gapSheet(gaps, i){
+  const g = gaps[i];
+  if (!g) { closeSheet(); refresh(); return; }
+  const done = async (a) => { const r = await api("fin_gap_apply", a); toast(r.msg); closeSheet(); refresh(); };
+  openSheet(b => {
+    b.append(el("h2", null, "⚖️ Balans farqi"), el("div", {class: "sub"}, `${g.label} · ${fullWhen(g.prev_at)} → ${fullWhen(g.at)}`),
+      el("div", {class: "card pad"}, el("div", null, `SMS qoldig'i yozuvlardan `, el("b", null, `${nf(Math.abs(g.diff))} so'm ${g.diff > 0 ? "ko'p" : "kam"}`)),
+        el("div", {class: "small muted", style: "margin-top:4px"}, `Kutilgan: ${nf(g.expected)} · SMS: ${nf(g.balance)}. Demak, SMS kelmagan ${g.diff > 0 ? "kirim" : "chiqim"} bo'lgan (masalan, kimdir kartaga o'tkazgan).`)));
+    (g.candidates || []).forEach(c => b.append(el("button", {class: "btn", style: "margin-top:8px", onclick: e => act(e.currentTarget, () => done({id: g.id, mode: "link", link: c.id}))},
+      `🔗 Shu yozuv: ${nf(c.amount)} · ${(c.note || "").slice(0, 20)} (${fullWhen(c.at)})`)));
+    b.append(el("button", {class: "btn primary", style: "margin-top:8px", onclick: e => act(e.currentTarget, () => done({id: g.id, mode: "new"}))}, `➕ ${g.diff > 0 ? "Kirim" : "Chiqim"} sifatida yozish (${nf(Math.abs(g.diff))})`),
+      el("button", {class: "btn", style: "margin-top:8px", onclick: e => act(e.currentTarget, () => done({id: g.id, mode: "skip"}))}, "🙈 E'tiborsiz qoldirish"));
+  });
+}
+function debtSheet(d){
+  d = d || {};
+  openSheet(b => {
+    b.append(el("h2", null, d.id ? "🤝 " + d.who : "🤝 Yangi qarz"));
+    if (d.id) {
+      const amt = el("input", {type: "text", inputmode: "numeric", class: "nf0", placeholder: "Qaytarilgan summa", value: ""});
+      b.append(el("div", {class: "sub"}, `${d.dir === "lent" ? "Menga qaytishi kerak" : "Men qaytarishim kerak"}: ${nf(d.left)} so'm${d.note ? " · " + d.note : ""}`), field("Qisman qaytarildi (so'm)", amt),
+        el("button", {class: "btn primary", onclick: e => act(e.currentTarget, async () => { const r = await api("fin_debt_act", {id: d.id, action: "pay", amount: amt.value}); toast(r.msg); closeSheet(); refresh(); })}, "Yozish"),
+        el("button", {class: "btn", style: "margin-top:8px", onclick: e => act(e.currentTarget, async () => { const r = await api("fin_debt_act", {id: d.id, action: "full"}); toast(r.msg); closeSheet(); refresh(); })}, "✅ To'liq qaytarildi"),
+        el("button", {class: "btn red", style: "margin-top:8px", onclick: async e => { if (!await confirmBox("Qarz o'chirilsinmi?")) return; act(e.target, async () => { const r = await api("fin_debt_act", {id: d.id, action: "delete"}); toast(r.msg); closeSheet(); refresh(); }); }}, "🗑 O'chirish"));
+      return;
+    }
+    let dir = "lent";
+    const who = el("input", {type: "text", maxlength: 40, placeholder: "Kim?"}), amt = el("input", {type: "text", inputmode: "numeric", placeholder: "500 000"});
+    const note = el("input", {type: "text", maxlength: 80, placeholder: "Izoh (ixtiyoriy)"}), due = el("input", {type: "date", min: S.boot.today});
+    b.append(field("Yo'nalish", seg([["lent", "➡️ Qarz berdim"], ["borrowed", "⬅️ Qarz oldim"]], dir, v => { dir = v; })), field("Kim", who),
+      el("div", {class: "two"}, field("Summa (so'm)", amt), field("Muddat", due)), field("Izoh", note),
+      el("button", {class: "btn primary", onclick: e => act(e.currentTarget, async () => { const r = await api("fin_debt_add", {who: who.value, dir, amount: amt.value, note: note.value, due: due.value || null}); toast(r.msg); closeSheet(); refresh(); })}, "Saqlash"));
+  }, {form: true});
+}
 function finAddSheet(){
   openSheet(b => {
     let kind = "out", cat = null;
@@ -2521,10 +2745,15 @@ function finAddSheet(){
     const note = el("input", {type: "text", maxlength: 80, placeholder: "Masalan: taksi, non, ijara"});
     const date = el("input", {type: "date", value: S.boot.today, max: S.boot.today});
     b.append(el("div", {class: "two"}, field(amtLabel, amt), field("Sana", date)), field("Izoh", note));
+    let acct = "cash";
+    const accts = S.finCards || [];
+    if (accts.length) b.append(field("Hisob", seg([["cash", "💵 Naqd"], ...accts.map(c => [c.card, "💳 " + c.label])], acct, v => { acct = v; })));
     b.append(el("div", {class: "small muted", style: "margin:0 2px 6px"}, "Toifa (ixtiyoriy — izohdan o'zi aniqlashga harakat qiladi):"), cats);
     drawCats();
+    const newBtn = el("button", {type: "button", class: "btn", style: "margin-top:6px", onclick: () => newCatInline(newBtn, () => kind, nm => { (kind === "in" ? S.boot.fin.inc : S.boot.fin.exp).push(nm); drawCats(); })}, "➕ Yangi toifa");
+    b.append(newBtn);
     b.append(el("div", {style: "height:12px"}), el("button", {class: "btn primary", onclick: e => act(e.currentTarget, async () => {
-      const r = await api("fin_add", {kind, amount: amt.value, note: note.value, category: cur === "USD" ? null : cat, date: date.value, currency: cur});
+      const r = await api("fin_add", {kind, amount: amt.value, note: note.value, category: cur === "USD" ? null : cat, date: date.value, currency: cur, acct});
       toast(r.msg); closeSheet();
       if (r.need_category) setTimeout(() => finTxSheet(r.tx.id), 300); else refresh();
     })}, "Saqlash"));
@@ -2607,6 +2836,13 @@ function goalSheet(g){
       field("Nima?", t), el("div", {class: "two"}, field("Summa (so'm)", a), field("Qachongacha?", dl)),
       field("Turi", seg([["need", "🎯 Zarur"], ["want", "✨ Xohish"]], kind, v => kind = v)),
       el("button", {class: "btn primary", onclick: e => act(e.currentTarget, async () => { const r = await api("fin_goal_save", {id: g.id, title: t.value, amount: a.value, deadline: dl.value, kind}); toast(r.msg); closeSheet(); refresh(); })}, "Saqlash"));
+    if (g.id && g.amount) {
+      const sv = Number(g.saved || 0), pc = Math.min(100, sv * 100 / g.amount);
+      const add = el("input", {type: "text", inputmode: "numeric", class: "nf0", placeholder: "Qo'shilgan summa"});
+      b.append(el("div", {class: "card pad", style: "margin-top:10px"}, el("div", {class: "small", style: "display:flex;gap:8px"}, el("b", {style: "flex:1"}, "💰 Yig'ildi"), el("span", null, `${nf(sv)} / ${nf(g.amount)} (${Math.round(pc)}%)`)),
+        el("div", {class: "pbar", style: "margin:6px 0"}, el("i", {style: `width:${pc}%;background:var(--green)`})), field("Jamg'armaga qo'shish (so'm)", add),
+        el("button", {class: "btn", onclick: e => act(e.currentTarget, async () => { const r = await api("fin_goal_action", {id: g.id, action: "add", amount: add.value}); toast(r.msg); closeSheet(); refresh(); })}, "➕ Qo'shish")));
+    }
     if (g.id) b.append(el("div", {class: "btns", style: "margin-top:8px"},
       el("button", {class: "btn", onclick: e => act(e.currentTarget, async () => { const r = await api("fin_goal_action", {id: g.id, action: "done"}); toast(r.msg); closeSheet(); refresh(); })}, "✅ Bajarildi"),
       el("button", {class: "btn red", onclick: async e => { if (!await confirmBox("Maqsad o'chirilsinmi?")) return; act(e.target, async () => { const r = await api("fin_goal_action", {id: g.id, action: "delete"}); toast(r.msg); closeSheet(); refresh(); }); }}, "🗑 O'chirish")));
@@ -3271,6 +3507,10 @@ VIEWS.settings = async () => {
     row("🏖 Ta'til", "darslarni bekor qilish", () => vacationSheet()),
     row("💾 Zaxira nusxa", "chatga yuborish", () => act(null, async () => { const r = await api("backup"); toast(r.msg); })),
     row("📊 Google Sheets", s.sheets ? "ulangan" : "ulanmagan", () => openInBot("settings", 0)),
+    row("🧠 Jarvis kaliti (Claude)", s.claude_key ? "bor" : "yo'q", () => {
+      const i = el("input", {type: "password", autocomplete: "off", placeholder: s.claude_key ? "•••••••• (saqlangan) — yangisini qo'ying" : "sk-ant-..."});
+      edit("🧠 Jarvis kaliti", "Jarvis (aqlli yordamchi) uchun Claude API kaliti.\n\n1) console.anthropic.com da ro'yxatdan o'ting.\n2) Billing → kamida 5$ to'ldiring.\n3) API Keys → Create Key → nusxalang. Kalit sk-ant- bilan boshlanadi.\n\nO'chirish uchun «-» yozing.", [["Kalit", i]], () => save("claude_key", i.value));
+    }),
     row("🎙 Ovozli buyruqlar kaliti", s.voice_key ? "bor" : "yo'q", () => {
       const i = el("input", {type: "password", autocomplete: "off", placeholder: s.voice_key ? "•••••••• (saqlangan) — yangisini qo'ying" : "gsk_..."});
       edit("🎙 Ovozli buyruqlar kaliti", "Botga ovozli xabar bilan buyruq berish uchun (masalan: «ertangi darslar», «Alining hisobi»).\n\nBepul kalit: console.groq.com → email bilan ro'yxatdan o'ting → API Keys → Create API Key. Kalit gsk_ bilan boshlanadi. O'chirish uchun «-» yozing.", [["Kalit", i]], () => save("openai_key", i.value));

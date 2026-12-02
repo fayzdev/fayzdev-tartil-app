@@ -32,3 +32,18 @@ Bepul imzo 7 kundan keyin tugaydi: Xcode'dan yana Run qilinadi. Ma'lumotlar serv
 ## Ma'lum cheklovlar
 - Telegram'ga xos Mini App funksiyalari o'rniga oddiy o'xshashlari ishlatiladi (havolalar tashqi brauzerda ochiladi, Telegram tugmasi yo'q).
 - Ilova ikonkasi hozircha Capacitor standarti.
+
+## Yangilash (har safar bot yangilanganda)
+Panel nusxasi (`www/index.html`) shu repo'da yangilab turiladi. Mac'da Terminal:
+
+```sh
+cd ~/fayzdev-tartil-app
+git pull
+npx cap sync ios
+```
+
+Keyin Xcode'da ⌘R (iPhone kabel bilan ulangan bo'lsin).
+
+## Jarvis (ovozli yordamchi)
+- Mikrofon ruxsati Info.plist'da (`NSMicrophoneUsageDescription`). Birinchi marta 🎤 bosilganda iPhone ruxsat so'raydi — «Ruxsat berish».
+- Ruxsat bekor qilingan bo'lsa: iPhone Sozlamalar → Tartil → Mikrofon.
