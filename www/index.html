@@ -2268,12 +2268,12 @@ VIEWS.jarvis = async () => {
   const drawSpk = () => spkB.replaceChildren(jvIcon(speakOn() ? "speaker" : "mute", 20));
   drawSpk();
   spkB.onclick = () => { lsSet("jv_speak", !speakOn()); drawSpk(); if (!speakOn() && S.jvAudio) S.jvAudio.pause(); toast(speakOn() ? "Jarvis javobni ovozda aytadi" : "Ovozli javob o'chirildi"); };
-  root.append(header("Jarvis", !info.ready ? "Ulanmagan" : info.brain === "groq" ? "bepul" : "yordamchi",
+  root.append(header("Jarvis", !info.ready ? "Ulanmagan" : info.brain === "gemini" ? "Gemini" : info.brain === "groq" ? "bepul" : "yordamchi",
     el("div", {style: "display:flex;gap:8px"}, spkB, remB, newChat)));
   if (!info.ready) {
     root.append(el("div", {class: "wrap"}, el("div", {class: "jv-hero"}, el("div", {class: "jv-dot", style: "width:72px;height:72px;margin:0 auto"}),
       el("h2", null, "Jarvis hali ulanmagan"),
-      el("div", {class: "small muted", style: "line-height:1.55"}, "Bepul yo'l: Sozlamalar → «🎙 Ovozli buyruqlar kaliti» ga Groq kalitini kiriting (gsk_ bilan boshlanadi, console.groq.com dan bepul)."),
+      el("div", {class: "small muted", style: "line-height:1.55"}, "Bepul yo'l: Sozlamalar → «✨ Gemini kaliti» ga aistudio.google.com dan olingan kalitni kiriting."),
       el("button", {class: "btn primary", style: "margin-top:16px", onclick: () => push("settings", {})}, "Sozlamalarga o'tish"))));
     return root;
   }
@@ -2348,7 +2348,7 @@ VIEWS.jarvis = async () => {
     if (r && r.reply && !/^⚠️/.test(r.reply)) speak(r.reply);
   }
   const voiceB = el("button", {class: "jv-voice", title: "Ovozli suhbat", "aria-label": "Ovozli suhbat", onclick: () => {
-    if (!info.voice) { toast("Ovoz uchun Sozlamalar → «🎙 Ovozli buyruqlar kaliti» ga Groq kalitini kiriting.", true); return; }
+    if (!info.voice) { toast("Ovoz uchun Sozlamalar → «✨ Gemini kaliti» ni kiriting.", true); return; }
     if (S.jvAudio) S.jvAudio.pause();
     jvVoice({ask, openAct, confirmCard: (c) => confirmCard(c), onClose: () => draw()});
   }}, jvIcon("wave", 24));
@@ -3715,6 +3715,10 @@ VIEWS.settings = async () => {
     row("🏖 Ta'til", "darslarni bekor qilish", () => vacationSheet()),
     row("💾 Zaxira nusxa", "chatga yuborish", () => act(null, async () => { const r = await api("backup"); toast(r.msg); })),
     row("📊 Google Sheets", s.sheets ? "ulangan" : "ulanmagan", () => openInBot("settings", 0)),
+    row("✨ Gemini kaliti (bepul)", s.gemini_key ? "bor" : "yo'q", () => {
+      const i = el("input", {type: "password", autocomplete: "off", placeholder: s.gemini_key ? "•••••••• (saqlangan) — yangisini qo'ying" : "AQ.… yoki AIza…"});
+      edit("✨ Gemini kaliti", "Jarvis uchun bepul Google Gemini kaliti — o'zbekchani yaxshi tushunadi.\n\n1) aistudio.google.com ga Google akkaunt bilan kiring.\n2) Get API key → Create API key.\n3) Kalitni nusxalab shu yerga qo'ying.\n\nO'chirish uchun «-» yozing.", [["Kalit", i]], () => save("gemini_key", i.value));
+    }),
     row("🧠 Jarvis kaliti (Claude)", s.claude_key ? "bor" : "yo'q", () => {
       const i = el("input", {type: "password", autocomplete: "off", placeholder: s.claude_key ? "•••••••• (saqlangan) — yangisini qo'ying" : "sk-ant-..."});
       edit("🧠 Jarvis kaliti", "Jarvis (aqlli yordamchi) uchun Claude API kaliti.\n\n1) console.anthropic.com da ro'yxatdan o'ting.\n2) Billing → kamida 5$ to'ldiring.\n3) API Keys → Create Key → nusxalang. Kalit sk-ant- bilan boshlanadi.\n\nO'chirish uchun «-» yozing.", [["Kalit", i]], () => save("claude_key", i.value));
