@@ -2049,12 +2049,12 @@ function maybeWhatsNew(){
 VIEWS.jarvis = async () => {
   const root = el("div", {class: "jarvis"});
   const info = await api("jarvis_info");
-  root.append(header("Jarvis", info.ready ? "Shaxsiy yordamchi" : "Ulanmagan", el("div", {style: "display:flex;gap:8px"},
+  root.append(header("Jarvis", !info.ready ? "Ulanmagan" : info.brain === "groq" ? "Shaxsiy yordamchi · bepul" : "Shaxsiy yordamchi", el("div", {style: "display:flex;gap:8px"},
     el("button", {class: "iconbtn", title: "Eslatma va xotira", onclick: () => jvInfoSheet()}, "⏰"),
     el("button", {class: "iconbtn", title: "Yangi suhbat", onclick: () => { S.jv = []; lsSet("jv", []); refresh(); }}, "🗑"))));
   if (!info.ready) {
     root.append(el("div", {class: "wrap"}, el("div", {class: "card pad", style: "margin-top:10px"}, el("b", null, "🧠 Jarvis hali ulanmagan"),
-      el("div", {class: "small", style: "margin-top:8px;line-height:1.5"}, "Sozlamalar → «🧠 Jarvis kaliti» ga Claude API kalitini kiriting (sk-ant- bilan boshlanadi). Kalitni console.anthropic.com saytidan olasiz."),
+      el("div", {class: "small", style: "margin-top:8px;line-height:1.5"}, "Bepul yo'l: Sozlamalar → «🎙 Ovozli buyruqlar kaliti» ga Groq kalitini kiriting (gsk_ bilan boshlanadi, console.groq.com dan bepul). Shu kalit bilan Jarvis ham gapiradi, ham ovozni tushunadi."),
       el("button", {class: "btn primary", style: "margin-top:10px", onclick: () => push("settings", {})}, "⚙️ Sozlamalarga o'tish"))));
     return root;
   }
