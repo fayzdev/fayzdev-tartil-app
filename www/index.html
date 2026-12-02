@@ -2046,115 +2046,313 @@ function maybeWhatsNew(){
 }
 
 /* ================================================================ ☰ Ko'proq */
+/* ================================================================ 🧠 Jarvis: chat + ovozli rejim (shar animatsiyasi) */
+const JV_ICONS = {
+  mic: ["M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z", "M19 11a7 7 0 0 1-14 0", "M12 18v3"],
+  send: ["M12 19V5", "M5 12l7-7 7 7"],
+  wave: ["M4 10v4", "M8 6v12", "M12 9v6", "M16 4v16", "M20 10v4"],
+  close: ["M6 6l12 12", "M18 6L6 18"],
+  keyboard: ["M3 7h18v10H3z", "M7 11h.01", "M11 11h.01", "M15 11h.01", "M8 14h8"],
+  plus: ["M12 5v14", "M5 12h14"],
+  bell: ["M6 16V11a6 6 0 0 1 12 0v5l2 2H4z", "M10 20a2 2 0 0 0 4 0"],
+  speaker: ["M4 9h4l5-4v14l-5-4H4z", "M16 9a4 4 0 0 1 0 6", "M19 6a8 8 0 0 1 0 12"],
+  mute: ["M4 9h4l5-4v14l-5-4H4z", "M17 9l5 6", "M22 9l-5 6"],
+  play: ["M8 5l11 7-11 7z"],
+};
+function jvIcon(name, size){
+  const NS = "http://www.w3.org/2000/svg", s = document.createElementNS(NS, "svg");
+  s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("width", size || 22); s.setAttribute("height", size || 22);
+  s.setAttribute("fill", "none"); s.setAttribute("stroke", "currentColor"); s.setAttribute("stroke-width", "2"); s.setAttribute("stroke-linecap", "round"); s.setAttribute("stroke-linejoin", "round");
+  (JV_ICONS[name] || []).forEach(d => { const p = document.createElementNS(NS, "path"); p.setAttribute("d", d); s.append(p); });
+  return s;
+}
+function jvCss(){
+  if (document.getElementById("jvcss")) return;
+  document.head.append(el("style", {id: "jvcss"}, `
+.jv .top{border-bottom:0}
+.jv-log{padding:8px 16px 190px}
+.jv-me{display:flex;justify-content:flex-end;margin:14px 0}
+.jv-me>div{max-width:82%;background:var(--card);padding:10px 15px;border-radius:20px 20px 6px 20px;line-height:1.45;white-space:pre-wrap;box-shadow:0 1px 2px rgba(0,0,0,.05)}
+.jv-ai{display:flex;gap:10px;margin:14px 0;align-items:flex-start}
+.jv-ai .txt{flex:1;line-height:1.55;white-space:pre-wrap;padding-top:3px}
+.jv-dot{width:28px;height:28px;border-radius:50%;flex:none;background:radial-gradient(circle at 30% 30%,#9be7ff,#5b7cfa 45%,#8b5cf6 80%);box-shadow:0 0 12px rgba(91,124,250,.5)}
+.jv-dot.busy{animation:jvspin 1.2s linear infinite;background:conic-gradient(#5b7cfa,#8b5cf6,#22d3ee,#5b7cfa)}
+@keyframes jvspin{to{transform:rotate(360deg)}}
+.jv-typing span{display:inline-block;width:7px;height:7px;margin-right:4px;border-radius:50%;background:var(--hint);animation:jvb 1s infinite}
+.jv-typing span:nth-child(2){animation-delay:.15s}.jv-typing span:nth-child(3){animation-delay:.3s}
+@keyframes jvb{0%,80%,100%{opacity:.3;transform:translateY(0)}40%{opacity:1;transform:translateY(-4px)}}
+.jv-tools{display:flex;gap:6px;margin-top:6px}
+.jv-tools button{color:var(--hint);padding:4px;border-radius:8px;display:flex}
+.jv-card{margin-top:10px;border:1px solid var(--sep);border-radius:16px;padding:12px;background:var(--card)}
+.jv-card b{display:block;margin-bottom:10px}
+.jv-chip{display:inline-flex;align-items:center;gap:6px;margin:8px 8px 0 0;padding:9px 14px;border-radius:999px;background:var(--card);border:1px solid var(--sep);font-weight:600;color:var(--text)}
+.jv-sug{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.jv-sug button{padding:10px 14px;border-radius:14px;background:var(--card);border:1px solid var(--sep);text-align:left;color:var(--text);font-size:14px}
+.jv-hero{text-align:center;padding:36px 10px 8px}
+.jv-hero h2{margin:16px 0 6px;font-size:24px}
+.jv-bar{position:fixed;left:0;right:0;bottom:calc(var(--tabbar) + var(--safe-b));padding:10px 12px 12px;background:linear-gradient(to top,var(--bg) 70%,transparent);z-index:5;display:flex;gap:10px;align-items:flex-end}
+.jv-pill{flex:1;min-width:0;display:flex;align-items:flex-end;gap:6px;background:var(--card);border:1px solid var(--sep);border-radius:26px;padding:6px 6px 6px 16px;box-shadow:0 2px 10px rgba(0,0,0,.06)}
+.jv-pill textarea{flex:1;min-width:0;width:100%;border:0;outline:0;resize:none;background:transparent;color:var(--text);font:inherit;font-size:16px;line-height:22px;max-height:120px;padding:8px 0}
+.jv-send{width:38px;height:38px;border-radius:50%;background:var(--text);color:var(--bg);display:flex;align-items:center;justify-content:center;flex:none;transition:transform .15s,opacity .15s}
+.jv-send[disabled]{opacity:.25}
+.jv-voice{width:52px;height:52px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;color:#fff;background:linear-gradient(135deg,#22d3ee,#5b7cfa 50%,#8b5cf6);box-shadow:0 6px 18px rgba(91,124,250,.45);transition:transform .15s}
+.jv-voice:active,.jv-send:active{transform:scale(.92)}
+@media (max-width:380px){.jv .top .iconbtn{width:36px;height:36px}.jv .top>div:last-child{gap:5px!important}.jv-voice{width:46px;height:46px}.jv-bar{gap:8px;padding:8px 8px 10px}}
+.jv-ov{position:fixed;inset:0;z-index:300;background:radial-gradient(120% 80% at 50% 40%,#141b34 0%,#070a14 70%);color:#eef2ff;display:flex;flex-direction:column;align-items:center;padding:calc(env(safe-area-inset-top,0px) + 18px) 20px calc(var(--safe-b) + 26px);animation:jvin .25s ease-out}
+@keyframes jvin{from{opacity:0;transform:scale(1.03)}to{opacity:1;transform:none}}
+.jv-ov .st{margin-top:10px;font-size:15px;letter-spacing:.3px;opacity:.75;min-height:20px}
+.jv-ov .cap{width:100%;max-width:520px;text-align:center;flex:1;display:flex;flex-direction:column;justify-content:flex-start;gap:10px;overflow:auto;padding:8px 4px}
+.jv-ov .cap .u{opacity:.55;font-size:15px}
+.jv-ov .cap .a{font-size:19px;line-height:1.45;font-weight:500}
+.jv-ov canvas{width:min(68vw,300px);height:min(68vw,300px);cursor:pointer;-webkit-tap-highlight-color:transparent}
+.jv-ov .ctl{display:flex;gap:28px;align-items:center;margin-top:12px}
+.jv-ov .ctl button{width:60px;height:60px;border-radius:50%;background:rgba(255,255,255,.1);color:#fff;display:flex;align-items:center;justify-content:center;backdrop-filter:blur(8px)}
+.jv-ov .ctl button.red{background:#ef4444}
+.jv-ov .ctl button.on{background:#fff;color:#0b1020}
+.jv-ov .jv-card{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.15);color:#fff;text-align:left}
+.jv-ov .jv-chip{background:rgba(255,255,255,.12);border-color:transparent;color:#fff}
+`));
+}
+/* Ovozli rejim: shar — tinglaydi (ovoz balandligiga qarab tebranadi), o'ylaydi (aylanadi), gapiradi (javob ovoziga qarab) */
+function jvVoice(opt){
+  const ov = el("div", {class: "jv-ov", role: "dialog", "aria-label": "Jarvis ovozli rejim"});
+  const cv = el("canvas", {"aria-label": "Gapirish uchun bosing"});
+  const st = el("div", {class: "st"});
+  const cap = el("div", {class: "cap"});
+  const muteB = el("button", {"aria-label": "Mikrofonni to'xtatish"}, jvIcon("mic", 26));
+  const closeB = el("button", {class: "red", "aria-label": "Yopish"}, jvIcon("close", 26));
+  const kbB = el("button", {"aria-label": "Yozish rejimi"}, jvIcon("keyboard", 26));
+  ov.append(el("div", {style: "height:4vh"}), cv, st, cap, el("div", {class: "ctl"}, kbB, muteB, closeB));
+  document.body.append(ov);
+  let state = "idle", open = true, paused = false, level = 0, smooth = 0, t0 = 0, heard = false, lastLoud = 0;
+  let ac = null, anMic = null, anOut = null, stream = null, rec = null, chunks = [], audio = null, raf = 0;
+  const buf = new Uint8Array(1024);
+  const STATUS = {idle: "Gapirish uchun sharni bosing", listen: "Tinglayapman…", think: "O'ylayapman…", speak: "Gapiryapman…  (to'xtatish uchun bosing)", paused: "Mikrofon to'xtatildi"};
+  const setState = (s) => { state = s; st.textContent = paused && s === "idle" ? STATUS.paused : STATUS[s]; muteB.classList.toggle("on", paused); };
+  const rms = (an) => { if (!an) return 0; an.getByteTimeDomainData(buf); let s = 0; for (let i = 0; i < buf.length; i++) { const v = (buf[i] - 128) / 128; s += v * v; } return Math.sqrt(s / buf.length); };
+  const ensureAC = () => {
+    if (!ac) { const C = window.AudioContext || window.webkitAudioContext; if (!C) return; ac = new C(); anMic = ac.createAnalyser(); anMic.fftSize = 1024; anOut = ac.createAnalyser(); anOut.fftSize = 1024; anOut.connect(ac.destination); }
+    if (ac.state === "suspended") ac.resume().catch(() => {});
+  };
+  const showCap = (u, a, extra) => { cap.replaceChildren(u ? el("div", {class: "u"}, u) : null, a ? el("div", {class: "a"}, a) : null, extra || null); };
+  // --- shar
+  const ctx2 = cv.getContext("2d");
+  const draw = (ts) => {
+    if (!open) return;
+    const dpr = window.devicePixelRatio || 1, W = cv.clientWidth * dpr, H = cv.clientHeight * dpr;
+    if (cv.width !== W) { cv.width = W; cv.height = H; }
+    const t = ts / 1000;
+    level = state === "listen" ? rms(anMic) * 3.2 : state === "speak" ? rms(anOut) * 3.2 : 0;
+    smooth += (Math.min(1, level) - smooth) * 0.25;
+    if (state === "listen") {
+      const raw = rms(anMic);
+      if (raw > 0.035) { heard = true; lastLoud = performance.now(); }
+      const now = performance.now(), maxMs = S.jvMax || 30000;
+      if ((heard && now - lastLoud > 1300) || now - t0 > maxMs) stopListen(heard || now - t0 > maxMs);
+      else if (!heard && now - t0 > 8000) stopListen(false);
+    }
+    ctx2.clearRect(0, 0, W, H);
+    const cx = W / 2, cy = H / 2, base = Math.min(W, H) * 0.3;
+    const breath = state === "idle" ? Math.sin(t * 1.6) * 0.03 : state === "think" ? Math.sin(t * 4) * 0.04 : 0;
+    const amp = state === "think" ? 0.06 : 0.025 + smooth * 0.22;
+    const R = base * (1 + breath + smooth * 0.18);
+    const glow = ctx2.createRadialGradient(cx, cy, R * 0.4, cx, cy, Math.min(R * 1.9, W / 2 - 1));
+    glow.addColorStop(0, "rgba(91,124,250,.35)"); glow.addColorStop(1, "rgba(91,124,250,0)");
+    ctx2.fillStyle = glow; ctx2.fillRect(0, 0, W, H);
+    const layers = [["#22d3ee", 0.95, 3, 1.3], ["#8b5cf6", 0.9, 4, -1.1], ["#5b7cfa", 1, 5, 0.8]];
+    ctx2.globalCompositeOperation = "lighter";
+    layers.forEach(([col, sc, n, sp], k) => {
+      ctx2.beginPath();
+      for (let i = 0; i <= 96; i++) {
+        const th = (i / 96) * Math.PI * 2;
+        const rot = state === "think" ? t * 2.2 : t * 0.5;
+        const r = R * sc * (1 + amp * Math.sin(th * n + t * sp * (state === "think" ? 3 : 1.6) + k) + amp * 0.6 * Math.sin(th * (n + 2) - t * 1.3 + rot));
+        const x = cx + r * Math.cos(th + rot * (k % 2 ? -0.3 : 0.3)), y = cy + r * Math.sin(th + rot * (k % 2 ? -0.3 : 0.3));
+        i ? ctx2.lineTo(x, y) : ctx2.moveTo(x, y);
+      }
+      const g = ctx2.createRadialGradient(cx - R * 0.3, cy - R * 0.35, R * 0.1, cx, cy, R * 1.25);
+      g.addColorStop(0, "rgba(255,255,255,.9)"); g.addColorStop(0.35, col); g.addColorStop(1, "rgba(10,14,40,.2)");
+      ctx2.fillStyle = g; ctx2.globalAlpha = 0.55; ctx2.fill();
+    });
+    ctx2.globalAlpha = 1; ctx2.globalCompositeOperation = "source-over";
+    raf = requestAnimationFrame(draw);
+  };
+  raf = requestAnimationFrame(draw);
+  // --- tinglash
+  async function listen(){
+    if (!open || paused) { setState("idle"); return; }
+    ensureAC();
+    const mime = pickRecMime();
+    if (mime === null || !navigator.mediaDevices) { showCap("", "Bu qurilmada ovoz yozib bo'lmaydi. Yozish rejimidan foydalaning."); setState("idle"); return; }
+    if (!stream) {
+      try { stream = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true}}); }
+      catch (e) { showCap("", "Mikrofonga ruxsat yo'q. iPhone Sozlamalar → Tartil → Mikrofon ni yoqing."); setState("idle"); return; }
+      if (ac) { try { ac.createMediaStreamSource(stream).connect(anMic); } catch (e) {} }
+    }
+    chunks = [];
+    try { rec = mime ? new MediaRecorder(stream, {mimeType: mime}) : new MediaRecorder(stream); } catch (e) { rec = new MediaRecorder(stream); }
+    rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+    rec.start(200); t0 = performance.now(); heard = false; lastLoud = t0;
+    setState("listen"); haptic();
+  }
+  function stopListen(send){
+    if (!rec || state !== "listen") return;
+    const r = rec; rec = null;
+    setState(send ? "think" : "idle");
+    r.onstop = () => { if (send && open) handle(new Blob(chunks, {type: (r.mimeType || "audio/mp4").split(";")[0]})); };
+    try { r.stop(); } catch (e) {}
+  }
+  async function handle(blob){
+    const type = blob.type || "audio/mp4", ext = type.includes("ogg") ? "ogg" : type.includes("webm") ? "webm" : "m4a";
+    let text = "";
+    try {
+      const r = await fetch("/api/jarvis_voice?ext=" + ext, {method: "POST", headers: {"Content-Type": type, "X-Init-Data": INIT}, body: blob});
+      const j = await r.json();
+      if (!j.ok) { showCap("", j.error || "Ovozni tanib bo'lmadi."); setTimeout(listen, 1200); return; }
+      text = j.data.text;
+    } catch (e) { showCap("", "Internet aloqasini tekshiring."); setState("idle"); return; }
+    if (!open) return;
+    showCap(text, "");
+    const res = await opt.ask(text);
+    if (!open) return;
+    const extra = el("div", null, (res.client || []).map(a => el("button", {class: "jv-chip", onclick: () => opt.openAct(a.url)}, a.label)),
+      (res.confirm || []).map(c => opt.confirmCard(c)));
+    showCap(text, res.reply, extra);
+    await say(res.reply);
+  }
+  async function say(text){
+    if (!open || !text) { listen(); return; }
+    setState("speak");
+    try {
+      const r = await fetch("/api/jarvis_tts", {method: "POST", headers: {"Content-Type": "application/json", "X-Init-Data": INIT}, body: JSON.stringify({text})});
+      if (!(r.headers.get("Content-Type") || "").startsWith("audio")) throw new Error("tts");
+      audio = new Audio(URL.createObjectURL(await r.blob()));
+      ensureAC();
+      if (ac) { try { ac.createMediaElementSource(audio).connect(anOut); } catch (e) {} }
+      await new Promise((ok) => { audio.onended = ok; audio.onerror = ok; audio.play().catch(ok); });
+    } catch (e) { await new Promise(ok => setTimeout(ok, 400)); }
+    audio = null;
+    if (open && state === "speak") listen();
+  }
+  function close(){
+    open = false; cancelAnimationFrame(raf);
+    try { rec && rec.stop(); } catch (e) {}
+    if (audio) audio.pause();
+    if (stream) stream.getTracks().forEach(t => t.stop());
+    if (ac) ac.close().catch(() => {});
+    ov.remove(); opt.onClose && opt.onClose();
+  }
+  cv.onclick = () => {
+    ensureAC();
+    if (state === "listen") stopListen(true);
+    else if (state === "speak") { if (audio) audio.pause(); audio = null; listen(); }
+    else if (state === "idle") { paused = false; listen(); }
+  };
+  muteB.onclick = () => { paused = !paused; if (paused) { if (state === "listen") stopListen(false); if (audio) audio.pause(); setState("idle"); } else listen(); };
+  closeB.onclick = close; kbB.onclick = close;
+  setState("idle");
+  // kirish: «Labbay?»
+  ensureAC();
+  showCap("", "Labbay?");
+  say("Labbay?");
+  return {close};
+}
 VIEWS.jarvis = async () => {
-  const root = el("div", {class: "jarvis"});
+  jvCss();
   const info = await api("jarvis_info");
-  root.append(header("Jarvis", !info.ready ? "Ulanmagan" : info.brain === "groq" ? "Shaxsiy yordamchi · bepul" : "Shaxsiy yordamchi", el("div", {style: "display:flex;gap:8px"},
-    el("button", {class: "iconbtn", title: "Eslatma va xotira", onclick: () => jvInfoSheet()}, "⏰"),
-    el("button", {class: "iconbtn", title: "Yangi suhbat", onclick: () => { S.jv = []; lsSet("jv", []); refresh(); }}, "🗑"))));
+  const root = el("div", {class: "jv"});
+  const newChat = el("button", {class: "iconbtn", title: "Yangi suhbat", "aria-label": "Yangi suhbat", onclick: () => { S.jv = []; lsSet("jv", []); refresh(); }}, jvIcon("plus", 20));
+  const remB = el("button", {class: "iconbtn", title: "Eslatma va xotira", "aria-label": "Eslatma va xotira", onclick: () => jvInfoSheet()}, jvIcon("bell", 20));
+  const spkB = el("button", {class: "iconbtn", title: "Ovozli javob", "aria-label": "Ovozli javob"});
+  const speakOn = () => lsGet("jv_speak") !== false;
+  const drawSpk = () => spkB.replaceChildren(jvIcon(speakOn() ? "speaker" : "mute", 20));
+  drawSpk();
+  spkB.onclick = () => { lsSet("jv_speak", !speakOn()); drawSpk(); if (!speakOn() && S.jvAudio) S.jvAudio.pause(); toast(speakOn() ? "Jarvis javobni ovozda aytadi" : "Ovozli javob o'chirildi"); };
+  root.append(header("Jarvis", !info.ready ? "Ulanmagan" : info.brain === "groq" ? "bepul" : "yordamchi",
+    el("div", {style: "display:flex;gap:8px"}, spkB, remB, newChat)));
   if (!info.ready) {
-    root.append(el("div", {class: "wrap"}, el("div", {class: "card pad", style: "margin-top:10px"}, el("b", null, "🧠 Jarvis hali ulanmagan"),
-      el("div", {class: "small", style: "margin-top:8px;line-height:1.5"}, "Bepul yo'l: Sozlamalar → «🎙 Ovozli buyruqlar kaliti» ga Groq kalitini kiriting (gsk_ bilan boshlanadi, console.groq.com dan bepul). Shu kalit bilan Jarvis ham gapiradi, ham ovozni tushunadi."),
-      el("button", {class: "btn primary", style: "margin-top:10px", onclick: () => push("settings", {})}, "⚙️ Sozlamalarga o'tish"))));
+    root.append(el("div", {class: "wrap"}, el("div", {class: "jv-hero"}, el("div", {class: "jv-dot", style: "width:72px;height:72px;margin:0 auto"}),
+      el("h2", null, "Jarvis hali ulanmagan"),
+      el("div", {class: "small muted", style: "line-height:1.55"}, "Bepul yo'l: Sozlamalar → «🎙 Ovozli buyruqlar kaliti» ga Groq kalitini kiriting (gsk_ bilan boshlanadi, console.groq.com dan bepul)."),
+      el("button", {class: "btn primary", style: "margin-top:16px", onclick: () => push("settings", {})}, "Sozlamalarga o'tish"))));
     return root;
   }
   let hist = S.jv;
   if (!hist) { hist = Array.isArray(lsGet("jv")) ? lsGet("jv") : []; S.jv = hist; }
-  const log = el("div", {class: "wrap", style: "padding-bottom:170px"});
-  const openAct = (u) => { if (/^https:/.test(u)) openUrl(u); else window.location.href = u; };
-  const bubble = (m) => {
-    const me = m.role === "user";
-    const box = el("div", {style: `max-width:86%;padding:10px 14px;border-radius:18px;line-height:1.4;white-space:pre-wrap;${me ? "background:var(--accent);color:#fff" : "background:var(--card)"}`}, m.content);
-    if (!me && !/^⚠️/.test(m.content)) box.append(el("button", {class: "act", title: "Ovozda tinglash", style: "margin-left:6px", onclick: () => speak(m.content, true)}, "▶️"));
-    (m.client || []).forEach(a => box.append(el("button", {class: "btn", style: "margin-top:8px", onclick: () => openAct(a.url)}, a.label)));
-    (m.confirm || []).forEach(c => {
-      const st = el("div", {class: "small", style: "margin-top:6px"});
-      const go = (yes) => async (e) => { try { const r = await api("jarvis_confirm", {id: c.id, yes}, 40000); c.done = (yes ? "✅ " : "") + r.msg; toast(c.done); }
-        catch (er) { c.done = "⚠️ " + er.message; } saveJv(); draw(); };
-      if (c.done) box.append(el("div", {class: "small", style: "margin-top:8px;opacity:.85"}, c.summary + " — " + c.done));
-      else box.append(el("div", {class: "card pad", style: "margin-top:8px;color:var(--text)"}, el("b", null, c.summary),
-        el("div", {class: "btns", style: "margin-top:8px"}, el("button", {class: "btn primary", onclick: e => act(e.currentTarget, go(true))}, "✅ Tasdiqlash"),
-          el("button", {class: "btn", onclick: e => act(e.currentTarget, go(false))}, "❌ Yo'q")), st));
-    });
-    return el("div", {style: `display:flex;justify-content:${me ? "flex-end" : "flex-start"};margin:8px 0`}, box);
-  };
   const saveJv = () => { S.jv = hist.slice(-30); hist = S.jv; lsSet("jv", S.jv); };
-  const draw = () => {
-    log.replaceChildren();
-    if (!hist.length) log.append(el("div", {class: "card pad", style: "margin-top:10px"}, el("b", null, "Assalomu alaykum! Men Jarvis."),
-      el("div", {class: "small muted", style: "margin-top:6px"}, "🎤 ni bosib gapiring yoki yozing. Masalan:"),
-      ["Bugun qanday darslarim bor?", "Kim qarzdor?", "Shu oy qancha sarfladim?", "50 ming taksiga ketdi", "Ertaga soat 9 da bankka borishni eslat", "Toshkentda ertaga havo qanday?"].map(q =>
-        el("button", {class: "btn ghost", style: "margin-top:6px;text-align:left", onclick: () => send(q)}, q))));
-    hist.forEach(m => log.append(bubble(m)));
-    if (hist.length) setTimeout(() => window.scrollTo(0, document.body.scrollHeight), 30);
-  };
-  let busy = false;
-  const inp = el("textarea", {rows: 1, placeholder: "Yozing…", style: "flex:1;resize:none;border-radius:18px;padding:10px 14px;border:1px solid var(--sep);background:var(--bg);color:var(--text);font:inherit;max-height:120px"});
-  const speakOn = () => lsGet("jv_speak") !== false;
+  const log = el("div", {class: "jv-log"});
+  const openAct = (u) => { if (/^https:/.test(u)) openUrl(u); else window.location.href = u; };
   const speak = async (t, force) => {
     if (!t || (!force && !speakOn())) return;
     try {
       if (S.jvAudio) { S.jvAudio.pause(); S.jvAudio = null; }
       const r = await fetch("/api/jarvis_tts", {method: "POST", headers: {"Content-Type": "application/json", "X-Init-Data": INIT}, body: JSON.stringify({text: t})});
-      const ct = r.headers.get("Content-Type") || "";
-      if (!ct.startsWith("audio")) { const j = await r.json().catch(() => ({})); if (force) toast(j.error || "Ovoz ishlamadi", true); return; }
+      if (!(r.headers.get("Content-Type") || "").startsWith("audio")) { const j = await r.json().catch(() => ({})); if (force) toast(j.error || "Ovoz ishlamadi", true); return; }
       const a = new Audio(URL.createObjectURL(await r.blob())); S.jvAudio = a; await a.play();
     } catch (e) { if (force) toast("Ovozni ijro etib bo'lmadi", true); }
   };
-  async function send(text) {
-    text = (text || inp.value).trim(); if (!text || busy) return;
-    busy = true; inp.value = ""; hist.push({role: "user", content: text}); draw();
-    const wait = el("div", {class: "small muted", style: "margin:6px 4px"}, "🧠 o'ylayapman…"); log.append(wait);
-    try {
-      const r = await api("jarvis", {messages: hist.slice(-12).map(m => ({role: m.role, content: m.content}))}, 120000);
-      hist.push({role: "assistant", content: r.reply, confirm: r.confirm || [], client: r.client || []}); speak(r.reply);
-      if (r.wrote && r.wrote.length) haptic();
-    } catch (e) { hist.push({role: "assistant", content: "⚠️ " + e.message}); }
-    busy = false; saveJv(); draw();
-  }
-  // 🎤 ovoz: yozib olish -> serverda Groq Whisper -> matn -> Jarvis
-  let rec = null, stream = null, chunks = [], t0 = 0, tick = 0;
-  const mic = el("button", {class: "iconbtn", style: "width:48px;height:48px;border-radius:24px;font-size:22px;flex:none", title: "Gapirish"}, "🎤");
-  const stopRec = () => { if (rec) try { rec.stop(); } catch (e) {} };
-  mic.onclick = async () => {
-    if (rec) { stopRec(); return; }
-    if (busy) return;
-    if (!info.voice) { toast("Ovoz uchun Sozlamalar → «🎙 Ovozli buyruqlar kaliti» ga bepul Groq kalitini kiriting.", true); return; }
-    const mime = pickRecMime();
-    if (mime === null || !navigator.mediaDevices) { toast("Bu qurilmada ovoz yozib bo'lmaydi. Klaviaturadagi 🎤 bilan gapiring.", true); inp.focus(); return; }
-    try { stream = await navigator.mediaDevices.getUserMedia({audio: true}); }
-    catch (e) { toast("Mikrofonga ruxsat berilmadi. iPhone Sozlamalar → Tartil → Mikrofon ni yoqing.", true); return; }
-    chunks = [];
-    try { rec = mime ? new MediaRecorder(stream, {mimeType: mime}) : new MediaRecorder(stream); } catch (e) { rec = new MediaRecorder(stream); }
-    rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
-    rec.onstop = async () => {
-      stream.getTracks().forEach(t => t.stop()); clearInterval(tick);
-      const type = (rec.mimeType || mime || "audio/mp4").split(";")[0];
-      rec = null; mic.textContent = "🎤"; mic.style.background = ""; inp.placeholder = "Yozing…";
-      if (Date.now() - t0 < 600 || !chunks.length) { toast("Juda qisqa — gapirib bo'lgach yana bosing."); return; }
-      const ext = type.includes("ogg") ? "ogg" : type.includes("webm") ? "webm" : "m4a";
-      const blob = new Blob(chunks, {type});
-      inp.placeholder = "🎧 tinglayapman…";
-      try {
-        const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 60000);
-        const r = await fetch("/api/jarvis_voice?ext=" + ext, {method: "POST", headers: {"Content-Type": type, "X-Init-Data": INIT}, body: blob, signal: ctl.signal});
-        clearTimeout(tm);
-        const j = await r.json();
-        inp.placeholder = "Yozing…";
-        if (!j.ok) { toast(j.error || "Ovoz xatosi", true); return; }
-        send(j.data.text);
-      } catch (e) { inp.placeholder = "Yozing…"; toast("Ovozni yuborib bo'lmadi. Internetni tekshiring.", true); }
+  const confirmCard = (c, after) => {
+    const card = el("div", {class: "jv-card"});
+    const paint = () => {
+      if (c.done) { card.replaceChildren(el("div", {class: "small"}, c.summary + " — " + c.done)); return; }
+      const go = (yes) => async () => { try { const r = await api("jarvis_confirm", {id: c.id, yes}, 40000); c.done = (yes ? "✅ " : "") + r.msg; toast(c.done); }
+        catch (er) { c.done = "⚠️ " + er.message; } saveJv(); paint(); after && after(); };
+      card.replaceChildren(el("b", null, c.summary), el("div", {class: "btns"},
+        el("button", {class: "btn primary", onclick: e => act(e.currentTarget, go(true))}, "✅ Tasdiqlash"),
+        el("button", {class: "btn", onclick: e => act(e.currentTarget, go(false))}, "Yo'q")));
     };
-    rec.start(250); t0 = Date.now(); haptic();
-    mic.textContent = "⏹"; mic.style.background = "var(--red)"; inp.placeholder = "🔴 Gapiring… tugatgach ⏹ ni bosing";
-    tick = setInterval(() => { if (Date.now() - t0 > 120000) stopRec(); }, 500);
+    paint();
+    return card;
   };
-  const spk = el("button", {class: "iconbtn", style: "width:40px;height:48px;font-size:18px;flex:none", title: "Ovozli javob",
-    onclick: () => { const on = !speakOn(); lsSet("jv_speak", on); spk.textContent = on ? "🔊" : "🔇"; if (!on && S.jvAudio) S.jvAudio.pause(); toast(on ? "Jarvis javobni ovozda aytadi" : "Ovozli javob o'chirildi"); }},
-    speakOn() ? "🔊" : "🔇");
+  const row = (m) => {
+    if (m.role === "user") return el("div", {class: "jv-me"}, el("div", null, m.content));
+    const txt = el("div", {class: "txt"}, m.content);
+    (m.client || []).forEach(a => txt.append(el("button", {class: "jv-chip", onclick: () => openAct(a.url)}, a.label)));
+    (m.confirm || []).forEach(c => txt.append(confirmCard(c)));
+    if (!/^⚠️/.test(m.content)) txt.append(el("div", {class: "jv-tools"}, el("button", {title: "Ovozda tinglash", "aria-label": "Ovozda tinglash", onclick: () => speak(m.content, true)}, jvIcon("speaker", 18))));
+    return el("div", {class: "jv-ai"}, el("div", {class: "jv-dot"}), txt);
+  };
+  let busy = false;
+  const draw = () => {
+    log.replaceChildren();
+    if (!hist.length) {
+      log.append(el("div", {class: "jv-hero"}, el("div", {class: "jv-dot", style: "width:76px;height:76px;margin:0 auto"}),
+        el("h2", null, "Labbay, ustoz?"), el("div", {class: "small muted"}, "Yozing yoki pastdagi tugmani bosib gapiring"),
+        el("div", {class: "jv-sug", style: "justify-content:center"}, ["Bugun qanday darslarim bor?", "Kim qarzdor?", "Shu oy qancha sarfladim?", "Ertaga soat 9 da bankka borishni eslat"].map(q =>
+          el("button", {onclick: () => send(q)}, q)))));
+    }
+    hist.forEach(m => log.append(row(m)));
+    if (busy) log.append(el("div", {class: "jv-ai"}, el("div", {class: "jv-dot busy"}), el("div", {class: "txt jv-typing"}, el("span"), el("span"), el("span"))));
+    if (hist.length) setTimeout(() => window.scrollTo(0, document.body.scrollHeight), 30);
+  };
+  async function ask(text){
+    hist.push({role: "user", content: text}); busy = true; draw();
+    let res;
+    try {
+      res = await api("jarvis", {messages: hist.slice(-12).map(m => ({role: m.role, content: m.content}))}, 120000);
+      hist.push({role: "assistant", content: res.reply, confirm: res.confirm || [], client: res.client || []});
+      if (res.wrote && res.wrote.length) haptic();
+    } catch (e) { res = {reply: "⚠️ " + e.message}; hist.push({role: "assistant", content: res.reply}); }
+    busy = false; saveJv(); draw();
+    return res;
+  }
+  const inp = el("textarea", {rows: 1, placeholder: "Jarvisdan so'rang…", "aria-label": "Xabar"});
+  const sendB = el("button", {class: "jv-send", disabled: true, "aria-label": "Yuborish", onclick: () => send()}, jvIcon("send", 20));
+  const fit = () => { inp.style.height = "auto"; inp.style.height = Math.min(120, inp.scrollHeight) + "px"; sendB.disabled = !inp.value.trim(); };
+  inp.addEventListener("input", fit);
   inp.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } });
-  const bar = el("div", {style: "position:fixed;left:0;right:0;bottom:calc(var(--tabbar) + var(--safe-b));display:flex;gap:6px;align-items:flex-end;padding:8px 10px;background:var(--card);border-top:1px solid var(--sep);z-index:5"},
-    spk, inp, el("button", {class: "iconbtn", style: "width:44px;height:48px;font-size:18px;flex:none", onclick: () => send()}, "➤"), mic);
+  async function send(text){
+    text = (text || inp.value).trim(); if (!text || busy) return;
+    inp.value = ""; fit();
+    const r = await ask(text);
+    if (r && r.reply && !/^⚠️/.test(r.reply)) speak(r.reply);
+  }
+  const voiceB = el("button", {class: "jv-voice", title: "Ovozli suhbat", "aria-label": "Ovozli suhbat", onclick: () => {
+    if (!info.voice) { toast("Ovoz uchun Sozlamalar → «🎙 Ovozli buyruqlar kaliti» ga Groq kalitini kiriting.", true); return; }
+    if (S.jvAudio) S.jvAudio.pause();
+    jvVoice({ask, openAct, confirmCard: (c) => confirmCard(c), onClose: () => draw()});
+  }}, jvIcon("wave", 24));
+  const bar = el("div", {class: "jv-bar"}, el("div", {class: "jv-pill"}, inp, sendB), voiceB);
   root.append(log, bar); draw();
   return root;
 };
