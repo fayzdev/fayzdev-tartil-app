@@ -2065,6 +2065,7 @@ VIEWS.jarvis = async () => {
   const bubble = (m) => {
     const me = m.role === "user";
     const box = el("div", {style: `max-width:86%;padding:10px 14px;border-radius:18px;line-height:1.4;white-space:pre-wrap;${me ? "background:var(--accent);color:#fff" : "background:var(--card)"}`}, m.content);
+    if (!me && !/^⚠️/.test(m.content)) box.append(el("button", {class: "act", title: "Ovozda tinglash", style: "margin-left:6px", onclick: () => speak(m.content, true)}, "▶️"));
     (m.client || []).forEach(a => box.append(el("button", {class: "btn", style: "margin-top:8px", onclick: () => openAct(a.url)}, a.label)));
     (m.confirm || []).forEach(c => {
       const st = el("div", {class: "small", style: "margin-top:6px"});
@@ -2089,8 +2090,17 @@ VIEWS.jarvis = async () => {
   };
   let busy = false;
   const inp = el("textarea", {rows: 1, placeholder: "Yozing…", style: "flex:1;resize:none;border-radius:18px;padding:10px 14px;border:1px solid var(--sep);background:var(--bg);color:var(--text);font:inherit;max-height:120px"});
-  const speak = (t) => { try { if (lsGet("jv_speak") !== true || !window.speechSynthesis) return; const v = speechSynthesis.getVoices().find(x => /^uz/i.test(x.lang)); if (!v) return;
-    const u = new SpeechSynthesisUtterance(t); u.voice = v; u.lang = v.lang; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch (e) {} };
+  const speakOn = () => lsGet("jv_speak") !== false;
+  const speak = async (t, force) => {
+    if (!t || (!force && !speakOn())) return;
+    try {
+      if (S.jvAudio) { S.jvAudio.pause(); S.jvAudio = null; }
+      const r = await fetch("/api/jarvis_tts", {method: "POST", headers: {"Content-Type": "application/json", "X-Init-Data": INIT}, body: JSON.stringify({text: t})});
+      const ct = r.headers.get("Content-Type") || "";
+      if (!ct.startsWith("audio")) { const j = await r.json().catch(() => ({})); if (force) toast(j.error || "Ovoz ishlamadi", true); return; }
+      const a = new Audio(URL.createObjectURL(await r.blob())); S.jvAudio = a; await a.play();
+    } catch (e) { if (force) toast("Ovozni ijro etib bo'lmadi", true); }
+  };
   async function send(text) {
     text = (text || inp.value).trim(); if (!text || busy) return;
     busy = true; inp.value = ""; hist.push({role: "user", content: text}); draw();
@@ -2140,8 +2150,8 @@ VIEWS.jarvis = async () => {
     tick = setInterval(() => { if (Date.now() - t0 > 120000) stopRec(); }, 500);
   };
   const spk = el("button", {class: "iconbtn", style: "width:40px;height:48px;font-size:18px;flex:none", title: "Ovozli javob",
-    onclick: () => { const on = lsGet("jv_speak") !== true; lsSet("jv_speak", on); spk.textContent = on ? "🔊" : "🔇"; toast(on ? "Javobni ovozda o'qish yoqildi (telefonda o'zbekcha ovoz bo'lsa)" : "Ovozli javob o'chirildi"); }},
-    lsGet("jv_speak") === true ? "🔊" : "🔇");
+    onclick: () => { const on = !speakOn(); lsSet("jv_speak", on); spk.textContent = on ? "🔊" : "🔇"; if (!on && S.jvAudio) S.jvAudio.pause(); toast(on ? "Jarvis javobni ovozda aytadi" : "Ovozli javob o'chirildi"); }},
+    speakOn() ? "🔊" : "🔇");
   inp.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } });
   const bar = el("div", {style: "position:fixed;left:0;right:0;bottom:calc(var(--tabbar) + var(--safe-b));display:flex;gap:6px;align-items:flex-end;padding:8px 10px;background:var(--card);border-top:1px solid var(--sep);z-index:5"},
     spk, inp, el("button", {class: "iconbtn", style: "width:44px;height:48px;font-size:18px;flex:none", onclick: () => send()}, "➤"), mic);
